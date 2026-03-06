@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>葡英之旅記帳 (加強版)</title>
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #f8f9fa; margin: 0; padding: 15px; color: #333; }
+        .card { background: white; padding: 20px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); margin-bottom: 20px; }
+        .rate-box { background: #f0f7ff; padding: 12px; border-radius: 10px; font-size: 0.9rem; color: #007aff; margin-bottom: 20px; display: flex; justify-content: space-around; border: 1px solid #d0e7ff; }
+        h2 { margin: 0 0 15px 0; font-size: 1.2rem; display: flex; align-items: center; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-size: 0.85rem; color: #888; margin-bottom: 5px; font-weight: 500; }
+        input, select, textarea { width: 100%; padding: 12px; border: 1px solid #eee; border-radius: 10px; box-sizing: border-box; font-size: 1rem; background: #fdfdfd; }
+        input:focus, textarea:focus { border-color: #007aff; outline: none; background: #fff; }
+        .row { display: flex; gap: 10px; margin-bottom: 15px; }
+        .col { flex: 1; }
+        button { width: 100%; padding: 15px; background: #007aff; color: white; border: none; border-radius: 12px; font-size: 1.1rem; font-weight: 600; cursor: pointer; box-shadow: 0 4px 10px rgba(0,122,255,0.3); }
+        button:active { transform: scale(0.98); opacity: 0.9; }
+        
+        .record-item { padding: 15px 0; border-bottom: 1px solid #f0f0f0; display: flex; justify-content: space-between; align-items: flex-start; }
+        .record-info { flex: 1; }
+        .record-info .title { font-weight: 600; font-size: 1rem; margin-bottom: 3px; }
+        .record-info .meta { font-size: 0.8rem; color: #999; }
+        .record-amount { text-align: right; margin-left: 10px; }
+        .hkd-val { color: #28a745; font-weight: 700; font-size: 1.1rem; }
+        .ori-val { font-size: 0.8rem; color: #888; }
+        .delete-btn { background: #fff0f0; color: #ff3b30; border: none; padding: 5px 10px; border-radius: 6px; font-size: 0.8rem; margin-top: 5px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <h2>🌍 實時匯率 (1 外幣 = HKD)</h2>
+    <div class="rate-box" id="rateDisplay">載入匯率中...</div>
+    
+    <div class="input-group">
+        <label>消費內容 (買了什麼？)</label>
+        <input type="text" id="itemName" placeholder="例如：葡撻、火車票、晚餐..." autocomplete="off">
+    </div>
+
+    <div class="row">
+        <div class="col">
+            <label>日期</label>
+            <input type="date" id="date">
+        </div>
+        <div class="col">
+            <label>幣種</label>
+            <select id="currency">
+                <option value="EUR">€ 歐羅 (EUR)</option>
+                <option value="GBP">£ 英鎊 (GBP)</option>
+                <option value="HKD">$ 港幣 (HKD)</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="input-group">
+        <label>金額</label>
+        <input type="number" id="amount" placeholder="0.00" inputmode="decimal">
+    </div>
+
+    <div class="row">
+        <div class="col">
+            <label>分類</label>
+            <select id="category">
+                <option>🍽️ 餐飲</option><option>🚗 交通</option>
+                <option>🏨 住宿</option><option>🛍️ 購物</option>
+                <option>🎟️ 門票</option><option>✨ 其他</option>
+            </select>
+        </div>
+        <div class="col">
+            <label>支付方式</label>
+            <select id="payment">
+                <option>💳 信用卡</option>
+                <option>💵 現金</option>
+                <option>📱 手機支付</option>
+            </select>
+        </div>
+    </div>
+
+    <button onclick="addRecord()">✅ 記帳</button>
+</div>
+
+<div class="card">
+    <div style="display:flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+        <h2 style="margin:0">📊 消費總計</h2>
+        <div style="text-align:right">
+            <span style="font-size:1.4rem; font-weight:800; color:#d9534f">HKD <span id="grandTotal">0</span></span>
+        </div>
+    </div>
+    <div id="recordList"></div>
+</div>
+
+<script>
+    let currentRates = { "EUR": 8.5, "GBP": 10.2, "HKD": 1.0 };
+    let records = JSON.parse(localStorage.getItem('travel_records_v3')) || [];
+
+    async function fetchRates() {
+        try {
+            const response = await fetch('https://open.er-api.com/v6/latest/HKD');
+            const data = await response.json();
+            currentRates.EUR = parseFloat((1 / data.rates.EUR).toFixed(4));
+            currentRates.GBP = parseFloat((1 / data.rates.GBP).toFixed(4));
+            document.getElementById('rateDisplay').innerHTML = `<span>EUR: <b>${currentRates.EUR}</b></span> <span>GBP: <b>${currentRates.GBP}</b></span>`;
+            render();
+        } catch (e) {
+            document.getElementById('rateDisplay').innerText = "自動匯率載入失敗";
+        }
+    }
+
+    document.getElementById('date').valueAsDate = new Date();
+
+    function render() {
+        const list = document.getElementById('recordList');
+        list.innerHTML = '';
+        let totalHKD = 0;
+
+        records.sort((a, b) => new Date(b.date) - new Date(a.date)).forEach((r, index) => {
+            const hkdAmount = (r.amount * (r.rateAtTime || currentRates[r.currency])).toFixed(2);
+            totalHKD += parseFloat(hkdAmount);
+            
+            list.innerHTML += `
+                <div class="record-item">
+                    <div class="record-info">
+                        <div class="title">${r.itemName || '未命名消費'}</div>
+                        <div class="meta">${r.date.split('-').slice(1).join('/')} · ${r.category} · ${r.payment}</div>
+                        <button class="delete-btn" onclick="deleteRecord(${index})">刪除</button>
+                    </div>
+                    <div class="record-amount">
+                        <div class="hkd-val">$${hkdAmount}</div>
+                        <div class="ori-val">${r.amount} ${r.currency}</div>
+                    </div>
+                </div>
+            `;
+        });
+        document.getElementById('grandTotal').innerText = totalHKD.toLocaleString(undefined, {minimumFractionDigits: 2});
+        localStorage.setItem('travel_records_v3', JSON.stringify(records));
+    }
+
+    function addRecord() {
+        const itemName = document.getElementById('itemName').value;
+        const amount = document.getElementById('amount').value;
+        if (!amount) return alert('請輸入金額');
+
+        records.push({
+            itemName: itemName || "一般消費",
+            date: document.getElementById('date').value,
+            currency: document.getElementById('currency').value,
+            amount: parseFloat(amount),
+            category: document.getElementById('category').value,
+            payment: document.getElementById('payment').value,
+            rateAtTime: currentRates[document.getElementById('currency').value] // 記錄當時匯率
+        });
+
+        document.getElementById('amount').value = '';
+        document.getElementById('itemName').value = '';
+        render();
+    }
+
+    function deleteRecord(index) {
+        if(confirm('確定刪除這筆紀錄？')) {
+            records.splice(index, 1);
+            render();
+        }
+    }
+
+    fetchRates();
+</script>
+</body>
+</html>
